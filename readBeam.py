@@ -2,13 +2,14 @@ import sys
 import os
 import time
 
-# Get the directory of the current script (readrange.py)
+# Get the directory of the current script
 current_script_dir = os.path.dirname(os.path.abspath(__file__))
-# Construct the path to the 'SonarSDK-Python' directory
-project_root_dir = current_script_dir
 
-sys.path.append(r'c:\Users\olive\OneDrive\Área de Trabalho\bvt_sdk_4.2.0.9446')
-sys.path.append(r'c:\Users\olive\OneDrive\Área de Trabalho\bvt_sdk_4.2.0.9446\include\bvt_python')
+# Allow importing the local SDK wrapper package from the sonar_sdk directory.
+sys.path.insert(0, current_script_dir)
+
+# Optionally allow importing the package directly as bvt_python if desired.
+sys.path.insert(0, os.path.join(current_script_dir, "include"))
 
 import include.bvt_python as bvt
 
@@ -28,7 +29,7 @@ def main():
         print("Too many arguments provided. Exiting.")
         return 1
     else:
-        data_file = 'cut1.son'
+        data_file = os.path.join(current_script_dir, 'cut1.son')
 
     if not os.path.exists(data_file):
         print(f"Error: Sonar file not found at '{data_file}'. Please provide a valid path or ensure the default file exists.")
@@ -101,7 +102,7 @@ def main():
                     m_beams.append(j)
                     m_bins.append(j) # In a RangeProfile, bin can be the index along the profile
                     m_intensities.append(range_profile.get_intensity_value(j))
-                except bvt.Error as e:
+                except bvt.SDKError as e:
                     print(f"    Error getting range profile data at index {j}: {e}. Stopping for this ping.")
                     break
 
@@ -125,7 +126,7 @@ def main():
 
             print("\n")
 
-    except bvt.Error as e:
+    except bvt.SDKError as e:
         print(f"SDK Error: {e}")
         return 1
     except Exception as e:
@@ -143,9 +144,9 @@ def main():
                 print("Warning: Sonar object does not have a 'destroy' method. Manual cleanup might be required.")
         if bvt.SDK:
             try:
-                bvt.SDK.uninitialize()
+                bvt.SDK.shutdown()
                 print("SDK uninitialized successfully.")
-            except bvt.Error as e:
+            except bvt.SDKError as e:
                 print(f"Error uninitializing SDK: {e}")
 
     return 0

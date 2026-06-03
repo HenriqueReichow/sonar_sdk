@@ -5,7 +5,7 @@ Your changes will most likely be lost.
 
 from ctypes import *
 import sys
-import sdkerror
+from . import sdkerror
 
 
 class Error(object):
@@ -41,7 +41,7 @@ if "win32" in sys.platform:
 elif "darwin" in sys.platform:
     dll_name = r"libbvtsdk.dylib"
 else:
-    dll_name = r"libbvtsdk.so"
+    dll_name = r"/home/lh/Documents/TCC/library/sonar_sdk/lib/libbvtsdk.so"
 dll = CDLL(dll_name)
 dll.BVTError_GetString.restype = c_char_p
 dll.BVTError_GetString.argtypes = (c_int, )

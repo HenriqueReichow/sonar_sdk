@@ -3,13 +3,11 @@ import os
 import time
 from datetime import datetime
 
-# Get the directory of the current script (readrange.py)
+# Get the directory of the current script
 current_script_dir = os.path.dirname(os.path.abspath(__file__))
-# Construct the path to the 'SonarSDK-Python' directory
-project_root_dir = current_script_dir
 
-sys.path.append(r'c:\Users\olive\OneDrive\Área de Trabalho\bvt_sdk_4.2.0.9446')
-sys.path.append(r'c:\Users\olive\OneDrive\Área de Trabalho\bvt_sdk_4.2.0.9446\include\bvt_python')
+sys.path.insert(0, current_script_dir)
+sys.path.insert(0, os.path.join(current_script_dir, "include"))
 
 import include.bvt_python as bvt
 
@@ -130,7 +128,7 @@ def main():
 
             # --- MODIFICATION START ---
             # Define the output filename using the timestamp
-            output_filename = f"exp1\{timestamp_str}.txt" 
+            output_filename = os.path.join("exp1", f"{timestamp_str}.txt")
             # --- MODIFICATION END ---
 
             try:

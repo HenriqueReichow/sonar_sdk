@@ -5,7 +5,8 @@ Your changes will most likely be lost.
 
 from ctypes import *
 import sys
-import sdkerror
+import os
+from . import sdkerror
 
 
 class NetworkSettings(object):
@@ -62,7 +63,7 @@ class NetworkSettings(object):
         Get the sonar's IP address.
         """
         addressLength = 255
-        address = create_string_buffer(buffer_size)
+        address = create_string_buffer(addressLength)
         error_code = dll.BVTNetworkSettings_GetIPv4Address(self._handle, address, addressLength)
         if (0 != error_code):
             raise sdkerror.SDKError(error_code)
@@ -84,7 +85,7 @@ class NetworkSettings(object):
         Get the sonar's subnet mask address.
         """
         maskLength = 255
-        mask = create_string_buffer(buffer_size)
+        mask = create_string_buffer(maskLength)
         error_code = dll.BVTNetworkSettings_GetSubnetMask(self._handle, mask, maskLength)
         if (0 != error_code):
             raise sdkerror.SDKError(error_code)
@@ -106,7 +107,7 @@ class NetworkSettings(object):
         Get the sonar's gateway address.
         """
         gatewayLength = 255
-        gateway = create_string_buffer(buffer_size)
+        gateway = create_string_buffer(gatewayLength)
         error_code = dll.BVTNetworkSettings_GetGateway(self._handle, gateway, gatewayLength)
         if (0 != error_code):
             raise sdkerror.SDKError(error_code)
@@ -181,7 +182,7 @@ if "win32" in sys.platform:
 elif "darwin" in sys.platform:
     dll_name = "libbvtsdk.dylib"
 else:
-    dll_name = "libbvtsdk.so"
+    dll_name = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "..", "lib", "libbvtsdk.so"))
 dll = CDLL(dll_name)
 dll.BVTNetworkSettings_Destroy.restype = None
 dll.BVTNetworkSettings_Destroy.argtypes = (c_void_p,)

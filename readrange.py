@@ -10,10 +10,10 @@ sys.stderr.reconfigure(line_buffering=True)
 # Get the directory of the current script
 current_script_dir = os.path.dirname(os.path.abspath(__file__))
 
-# Add the SDK's Python binding paths to sys.path
-# IMPORTANT: Adjust these paths to where your bvt_sdk_4.2.0.9446 is located
-sys.path.append(r'c:\Users\olive\OneDrive\Área de Trabalho\bvt_sdk_4.2.0.9446')
-sys.path.append(r'c:\Users\olive\OneDrive\Área de Trabalho\bvt_sdk_4.2.0.9446\include\bvt_python')
+# Import the local SDK wrapper package from the sonar_sdk directory.
+sys.path.insert(0, current_script_dir)
+# Optionally allow importing the package directly as bvt_python.
+sys.path.insert(0, os.path.join(current_script_dir, "include"))
 
 # Import the BVT SDK Python wrapper
 try:
@@ -158,8 +158,8 @@ def main():
                 continue 
             # --- END OF NumPy Conversion ---
             mag_image.fov_max_angle
-            output_filename = f"{path}\{timestamp_str}.npy" 
-            output_filename_image=f"{path}\{timestamp_str}.pgm"
+            output_filename = os.path.join(path, f"{timestamp_str}.npy")
+            output_filename_image = os.path.join(path, f"{timestamp_str}.pgm")
             print(f"    Attempting to save data to: {output_filename}")
             
             try:

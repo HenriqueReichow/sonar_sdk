@@ -5,7 +5,8 @@ Your changes will most likely be lost.
 
 from ctypes import *
 import sys
-import sdkerror
+import os
+from . import sdkerror
 
 
 class SonarDiscoveryAgent(object):
@@ -84,7 +85,7 @@ if "win32" in sys.platform:
 elif "darwin" in sys.platform:
     dll_name = "libbvtsdk.dylib"
 else:
-    dll_name = "libbvtsdk.so"
+    dll_name = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "..", "lib", "libbvtsdk.so"))
 dll = CDLL(dll_name)
 dll.BVTSonarDiscoveryAgent_Create.restype = c_void_p
 dll.BVTSonarDiscoveryAgent_Destroy.restype = None
