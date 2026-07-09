@@ -1,0 +1,371 @@
+╔══════════════════════════════════════════════════════════════════════════════╗
+║         PASSO A PASSO — COLETA P900 + BlueROV2 (Ubuntu/Linux)                ║
+║         Tese: Reconstrução 3D de Sonar com Digital Twin + ElevateNET R       ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+RESULTADO FINAL DA COLETA:
+  coleta1/
+    imgs/
+      20250608_143012_123456.npy   ← matriz float32 shape (271, 400) intensidades
+      20250608_143012_123456.png   ← imagem filtrada visível
+      ...
+    synchronized_summary.csv       ← x,y,z,roll,pitch,yaw por frame
+    experiment_metadata.json       ← medidas da cena para o BiguaSim
+
+
+══════════════════════════════════════════════════════════════════════════════
+PARTE 1 — PREPARAÇÃO DO PC (Ubuntu)
+══════════════════════════════════════════════════════════════════════════════
+
+1.1 — Instalar dependências Python
+───────────────────────────────────
+  pip install numpy pillow pymavlink --break-system-packages
+
+  (Se matplotlib não estiver instalado:)
+  pip install matplotlib --break-system-packages
+
+
+1.2 — Verificar que o SDK está no lugar certo
+───────────────────────────────────────────────
+A estrutura esperada (baseada no repositório ubuntu):
+
+  sonar_sdk/
+    include/
+      bvt_python/
+        __init__.py   ← importações com "from .sonar import ..."
+        sonar.py
+        head.py
+        ping.py
+        magimage.py
+        ...
+    lib/
+      libbvtsdk.so       ← symlink para libbvtsdk.so.4.2.0
+      libbvtsdk.so.4
+      libbvtsdk.so.4.2
+      libbvtsdk.so.4.2.0 ← biblioteca real
+    02_collect_data.py   ← o script de coleta (colocar aqui)
+
+O SDK já resolve o caminho da .so automaticamente usando:
+  os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "..", "lib", "libbvtsdk.so"))
+
+Se der erro de "libbvtsdk.so not found", rode:
+  export LD_LIBRARY_PATH=/home/lh/Documents/TCC/library/sonar_sdk/lib:$LD_LIBRARY_PATH
+
+
+1.3 — Copiar o script para dentro da pasta do SDK
+───────────────────────────────────────────────────
+  cp 02_collect_data.py /home/lh/Documents/TCC/library/sonar_sdk/
+  cd /home/lh/Documents/TCC/library/sonar_sdk/
+
+IMPORTANTE: sempre rodar o script de dentro da pasta sonar_sdk/
+porque o import usa caminho relativo para o SDK.
+
+
+══════════════════════════════════════════════════════════════════════════════
+PARTE 2 — CONEXÃO FÍSICA DO HARDWARE
+══════════════════════════════════════════════════════════════════════════════
+
+2.1 — Diagrama de conexão
+──────────────────────────
+
+  [TANQUE]
+     │
+     ├── BlueROV2 Heavy
+     │     └── tether (fio umbilical)
+     │              └──► [TOPSIDE BOX / FATHOM-X]
+     │                        └──► cabo USB ou Ethernet ──► [PC Ubuntu]
+     │
+     └── BlueView P900
+           └── cabo Ethernet (POE)
+                    └──► [POE Injector / Switch POE]
+                               └──► cabo Ethernet ──► [PC Ubuntu]
+
+O PC recebe DOIS cabos:
+  A) Tether do ROV  → comunicação MAVLink (pose)
+  B) Ethernet do P900 → dados de sonar (SDK)
+
+
+2.2 — Configurar rede do PC para o sonar
+─────────────────────────────────────────
+O P900 tem IP fixo padrão: 192.168.1.45
+Você precisa que o PC esteja na mesma sub-rede.
+
+Via terminal:
+  sudo ip addr add 192.168.1.100/24 dev eth0
+
+  (substitua eth0 pelo nome correto da sua interface:
+   use "ip link show" para ver, pode ser eno1, enp3s0, etc.)
+
+Verificar se o sonar responde:
+  ping 192.168.1.45
+
+  Se responder: ✓ sonar acessível
+  Se não responder: verifique cabo, POE ligado, sub-rede.
+
+DICA: O sonar demora ~40 segundos para bootar após ligar o POE.
+Aguarde antes de tentar pingar.
+
+
+2.3 — Configurar rede do PC para o ROV
+────────────────────────────────────────
+O BlueROV2 com QGroundControl envia MAVLink por UDP na porta 14550.
+
+Verificar se está recebendo dados:
+  Abra QGroundControl → se conectar e mostrar telemetria, o MAVLink está OK.
+
+URI MAVLink padrão para o ROV:
+  udp:0.0.0.0:14550
+
+Se o ROV usar TCP (via topside box):
+  tcp:192.168.2.1:5760
+
+DICA: Pode usar o QGroundControl E o script ao mesmo tempo?
+  SIM — MAVLink UDP pode ser recebido por múltiplos clientes simultaneamente.
+  Feche apenas se houver conflito de porta.
+
+
+══════════════════════════════════════════════════════════════════════════════
+PARTE 3 — ANTES DE ENTRAR NA ÁGUA
+══════════════════════════════════════════════════════════════════════════════
+
+3.1 — Preparar o cano alvo
+────────────────────────────
+  □ Cano PVC vertical, fixo no fundo do tanque
+  □ Medir e anotar:
+      Diâmetro externo (metros) ex: 0.05 m (cano de 2")
+      Altura total (metros)     ex: 1.20 m
+      Posição X no tanque (metros desde o canto de referência)
+      Posição Y no tanque (metros desde o canto de referência)
+
+  Esses valores vão para o BiguaSim (Digital Twin) depois.
+
+
+3.2 — Verificar sistema sem água (teste seco)
+───────────────────────────────────────────────
+  cd /home/lh/Documents/TCC/library/sonar_sdk/
+
+  # Teste sem hardware (simulação):
+  python 02_collect_data.py --simulate --target-frames 20
+
+  # Deve criar coleta1/imgs/*.npy e *.png e synchronized_summary.csv
+  # Abra um .png e confirme que aparece um "cano" simulado.
+
+
+══════════════════════════════════════════════════════════════════════════════
+PARTE 4 — TESTE COM HARDWARE (antes da coleta real)
+══════════════════════════════════════════════════════════════════════════════
+
+4.1 — Testar sonar isolado
+────────────────────────────
+  # Conecte o P900 via POE, aguarde 40s, então:
+  python init_sensor.py --host 192.168.1.45
+
+  # Isso está no repositório ubuntu. Deve conectar e salvar um .png em pings/
+  # Se funcionar: sonar OK ✓
+
+  Se der erro "libbvtsdk.so not found":
+    export LD_LIBRARY_PATH=$(pwd)/lib:$LD_LIBRARY_PATH
+    python init_sensor.py --host 192.168.1.45
+
+
+4.2 — Testar ROV isolado
+──────────────────────────
+  python3 -c "
+  from pymavlink import mavutil
+  mav = mavutil.mavlink_connection('udp:0.0.0.0:14550')
+  mav.wait_heartbeat(timeout=10)
+  print('Heartbeat OK!')
+  msg = mav.recv_match(type='ATTITUDE', blocking=True, timeout=5)
+  print('Roll:', msg.roll if msg else 'sem dados')
+  "
+
+  Se mostrar Heartbeat OK e Roll: ROV OK ✓
+
+
+4.3 — Testar coleta completa por 30 segundos
+─────────────────────────────────────────────
+  python 02_collect_data.py --live \
+    --sonar-ip 192.168.1.45 \
+    --mav-uri udp:0.0.0.0:14550 \
+    --target-frames 30 \
+    --output-dir teste_pre_coleta
+
+  Verifique:
+    □ Frames sendo coletados (FPS > 0)
+    □ Yaw mudando conforme o ROV se move
+    □ Z (profundidade) coerente com a posição do ROV
+    □ .npy e .png criados em teste_pre_coleta/imgs/
+    □ CSV com dados de pose em teste_pre_coleta/synchronized_summary.csv
+
+  Abra um .png: deve ver a imagem do sonar (água + talvez cano se posicionado)
+
+
+══════════════════════════════════════════════════════════════════════════════
+PARTE 5 — COLETA REAL (experimento da tese)
+══════════════════════════════════════════════════════════════════════════════
+
+5.1 — Posicionar o ROV
+────────────────────────
+  □ ROV submerso, câmera/sonar apontando para o cano
+  □ Profundidade: ~1.5 m (ou conforme planejado)
+  □ Distância ao cano: ~1.5 m (standoff)
+  □ Pitch do sonar: ~-10° (sonar ligeiramente inclinado para baixo)
+  □ O ROV vai realizar varredura circular manual de 360° em torno do cano
+
+
+5.2 — Iniciar coleta
+──────────────────────
+  cd /home/lh/Documents/TCC/library/sonar_sdk/
+
+  python 02_collect_data.py --live \
+    --sonar-ip 192.168.1.45 \
+    --mav-uri udp:0.0.0.0:14550 \
+    --output-dir coleta_cano_1 \
+    --target-frames 350 \
+    --pipe-diameter 0.05 \
+    --pipe-height 1.20 \
+    --pipe-x 1.50 \
+    --pipe-y 2.00 \
+    --rov-depth 1.5 \
+    --standoff 1.5 \
+    --pitch-angle -10.0
+
+  (ajuste pipe-x, pipe-y, pipe-diameter, pipe-height com suas medições reais)
+
+
+5.3 — Durante a coleta — o que monitorar no terminal
+──────────────────────────────────────────────────────
+  [  45s] Frames: 150/350 | FPS: 3.3 | Yaw:127.4° | Cob:127.4° | Z:-1.50m | Max:42831
+
+  Yaw:    heading atual do ROV (deve mudar ao girar)
+  Cob:    cobertura angular acumulada (alvo: ≥ 355°)
+  Z:      profundidade (deve ser estável ≈ -1.5)
+  Max:    intensidade máxima no frame (se = 0, sonar não está pegando nada)
+
+  Quando aparecer:
+    [✓] 360° de cobertura atingidos!
+  ...continue por mais 20-30 frames para garantir overlap e pressione Ctrl+C.
+
+
+5.4 — Finalizar e verificar
+─────────────────────────────
+  Frames coletados : 320
+  CSV salvo        : coleta_cano_1/synchronized_summary.csv
+  Imagens salvas   : coleta_cano_1/imgs/
+  Metadata salvo   : coleta_cano_1/experiment_metadata.json
+
+  Verificação rápida:
+    ls coleta_cano_1/imgs/ | wc -l        # deve mostrar 320 (ou próximo)
+    head -5 coleta_cano_1/synchronized_summary.csv   # ver primeiras linhas
+    python3 -c "import numpy as np; a=np.load('coleta_cano_1/imgs/$(ls coleta_cano_1/imgs/*.npy | head -1 | xargs basename)'); print(a.shape, a.max())"
+
+
+══════════════════════════════════════════════════════════════════════════════
+PARTE 6 — ESTRUTURA DOS DADOS COLETADOS
+══════════════════════════════════════════════════════════════════════════════
+
+6.1 — Arquivo .npy
+────────────────────
+  Shape: (W, H) onde W = beams de azimute (~271) e H = range bins (~400)
+  Dtype: float32
+  Valores: 0 a 65535 (uint16 sonar convertido para float)
+
+  Para carregar e visualizar:
+    import numpy as np
+    from PIL import Image
+    arr = np.load("coleta_cano_1/imgs/20250608_143012_123456.npy")
+    print(arr.shape)   # ex: (271, 400)
+    print(arr.max())   # ex: 52831.0
+
+
+6.2 — Arquivo .png
+────────────────────
+  Imagem 8-bit grayscale, filtrada (30% threshold = mesmo do sincData.py)
+  Eixo 0 (vertical) = range bins (0 = próximo, H = longe)
+  Eixo 1 (horizontal) = beams de azimute (ângulo)
+
+
+6.3 — synchronized_summary.csv
+────────────────────────────────
+  Colunas:
+    image_filename    — nome do .npy correspondente
+    timestamp_unix    — timestamp Unix float (sincronizado com sonar)
+    x, y, z           — posição NED em metros (LOCAL_POSITION_NED MAVLink)
+    roll, pitch, yaw  — ângulos em graus (ATTITUDE MAVLink)
+    XKF3              — alias de z (compatibilidade SEE dataset)
+    AHR2.Roll         — alias de roll (compatibilidade SEE dataset)
+    AHR2.Pitch        — alias de pitch
+    AHR2.Yaw          — alias de yaw
+    sonar_max_val     — intensidade máxima do frame (diagnóstico)
+
+  NOTA sobre XY: LOCAL_POSITION_NED do MAVLink é relativo ao ponto de ARM
+  do ROV (onde ele foi ligado). Para posição absoluta no tanque, some com
+  a posição inicial conhecida do ROV.
+
+
+══════════════════════════════════════════════════════════════════════════════
+PARTE 7 — PRÓXIMOS PASSOS DA TESE
+══════════════════════════════════════════════════════════════════════════════
+
+Com os dados coletados:
+
+  PASSO A: Verificar qualidade visual
+    □ Abrir 10-20 .png e confirmar que o cano aparece claramente
+    □ Confirmar cobertura de 360° no CSV (coluna yaw de 0 a 360°)
+
+  PASSO B: Construir Digital Twin no BiguaSim
+    □ Usar experiment_metadata.json com as medidas do cano
+    □ Criar cena no BiguaSim com cano nas mesmas posições x,y,z
+    □ Configurar sonar P900 virtual com mesmos parâmetros de range
+
+  PASSO C: Gerar Ground Truth de elevação
+    □ Para cada pose do CSV, renderizar no BiguaSim
+    □ Extrair máscara de elevação (20 bins) via LiDAR array virtual
+    □ Salvar em formato compatível com ElevateNET R (pasta masks/)
+
+  PASSO D: Fine-tuning do ElevateNET R
+    □ Par de treino: imgs/*.npy (sonar real) → masks/*.png (GT do BiguaSim)
+    □ Congelar encoder (inc, down1-4) + up1, up2
+    □ Treinar up3, up4, outc por 30 épocas, LR=1e-5
+
+  PASSO E: Avaliação
+    □ Reconstrução 3D antes e depois do fine-tuning
+    □ Métricas: Hausdorff distance, Chamfer distance, F-Score @0.02m e @0.05m
+
+
+══════════════════════════════════════════════════════════════════════════════
+TROUBLESHOOTING
+══════════════════════════════════════════════════════════════════════════════
+
+ERRO: "libbvtsdk.so not found" ou "cannot open shared object"
+  → export LD_LIBRARY_PATH=$(pwd)/lib:$LD_LIBRARY_PATH
+  → Verifique que lib/libbvtsdk.so existe e é symlink válido:
+    ls -la lib/
+
+ERRO: "Sonar nao conectou em 192.168.1.45"
+  → ping 192.168.1.45  (deve responder)
+  → sudo ip addr add 192.168.1.100/24 dev eth0  (ajustar interface)
+  → Aguarde 40s após ligar o POE
+  → Verifique que nenhum outro programa (ProViewer) está usando o sonar
+
+ERRO: "MAVLink heartbeat timeout"
+  → ROV ligado? QGroundControl conectando?
+  → Tente: python 02_collect_data.py --live --mav-uri tcp:192.168.2.1:5760
+  → Verifique porta: ss -ulnp | grep 14550
+
+ERRO: sonar_max_val = 0 no CSV (imagens pretas)
+  → Sonar conectado mas não está emitindo pings
+  → Verifique se o sonar está submerso (precisa de contato com água)
+  → O P900 não emite em ar (proteção interna)
+
+ERRO: Yaw não muda no CSV (ROV não está girando)
+  → MAVLink conectado mas LOCAL_POSITION_NED não está chegando
+  → Tente: python 02_collect_data.py --live --mav-uri tcp:192.168.2.1:5760
+  → Verifique stream de dados no QGroundControl
+
+COLETA COM FPS MUITO BAIXO (< 1 Hz)
+  → Normal se o sonar está configurado com range longo (5m+)
+  → Para testes em tanque (~3m), FPS deve ser 3-10 Hz
+  → O script já usa copy_bits (rápido) em vez de loop get_pixel
+
+══════════════════════════════════════════════════════════════════════════════
