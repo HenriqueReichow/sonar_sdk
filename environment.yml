@@ -1,0 +1,20 @@
+name: sonar_sdk
+channels:
+  - conda-forge
+  - defaults
+dependencies:
+  - python=3.11
+  - numpy
+  - pillow
+  - opencv
+  - matplotlib
+  - pytest
+  - pip
+  - pip:
+    - pymavlink
+    - tqdm
+    - pytest
+
+# Notes:
+# - This environment uses packages from conda-forge to get a GUI-enabled OpenCV build on Linux.
+# - If you run on macOS/Windows, prefer the platform-specific BlueView SDK and native libraries.

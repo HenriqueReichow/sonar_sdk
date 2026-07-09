@@ -23,6 +23,7 @@ from ctypes import c_ushort
 from datetime import datetime
 from pathlib import Path
 
+import cv2
 import numpy as np
 from PIL import Image
 
@@ -152,6 +153,20 @@ def arr_to_png(arr: np.ndarray) -> Image.Image:
     return Image.fromarray(out, mode="L")
 
 
+def build_live_preview(arr: np.ndarray) -> np.ndarray:
+    image = arr_to_png(arr).convert("L")
+    return np.array(image, dtype=np.uint8)
+
+
+def show_live_window(arr: np.ndarray, window_name: str = "Sonar live stream"):
+    try:
+        preview = build_live_preview(arr)
+        cv2.imshow(window_name, preview)
+        cv2.waitKey(1)
+    except Exception as exc:
+        print(f"[live] could not show preview window: {exc}")
+
+
 def save_frame(arr: np.ndarray, ts: float, imgs_dir: Path):
     dt        = datetime.fromtimestamp(ts)
     fname     = dt.strftime("%Y%m%d_%H%M%S_%f")
@@ -166,6 +181,16 @@ def save_frame(arr: np.ndarray, ts: float, imgs_dir: Path):
 def collect(sonar, rov, out_dir: Path, target_frames: int, args):
     imgs_dir = out_dir / "imgs"
     imgs_dir.mkdir(parents=True, exist_ok=True)
+
+    window_name = "Sonar live stream"
+    window_opened = False
+    if getattr(args, "show_live", False):
+        try:
+            cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
+            cv2.resizeWindow(window_name, 800, 600)
+            window_opened = True
+        except Exception as exc:
+            print(f"[live] unable to open preview window: {exc}")
 
     csv_path = out_dir / "synchronized_summary.csv"
     csv_fields = [
@@ -199,6 +224,9 @@ def collect(sonar, rov, out_dir: Path, target_frames: int, args):
 
                 pose = rov.pose
                 fname = save_frame(arr, sonar_ts, imgs_dir)
+
+                if window_opened:
+                    show_live_window(arr, window_name=window_name)
 
                 writer.writerow({
                     "image_filename": f"{fname}.npy",
@@ -235,6 +263,9 @@ def collect(sonar, rov, out_dir: Path, target_frames: int, args):
 
         except KeyboardInterrupt:
             print(f"\n\n  Parado pelo usuario.")
+
+    if window_opened:
+        cv2.destroyAllWindows()
 
     print(f"\n\n  Frames coletados : {n_frames}")
     print(f"  CSV salvo        : {csv_path}")
@@ -274,6 +305,7 @@ def parse_args():
     p.add_argument("--standoff",      type=float, default=1.5)
     p.add_argument("--pitch-angle",   type=float, default=-10.0)
     p.add_argument("--sonar-only", action="store_true", help="Testa apenas o sonar, ignorando o ROV")
+    p.add_argument("--show-live", action="store_true", help="Mostra uma janela OpenCV com a imagem do sonar durante a coleta")
     return p.parse_args()
 
 
